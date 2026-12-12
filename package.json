@@ -1,0 +1,10 @@
+{
+  "name": "ilha-perdida",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jogo 3D de sobrevivência no navegador",
+  "type": "module",
+  "dependencies": {
+    "three": "0.169.0"
+  }
+}

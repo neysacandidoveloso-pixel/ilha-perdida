@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ilha Perdida — Sobrevivência</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f5f1e7;
+      background: #102d35;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; overflow: hidden; }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #game { position: fixed; inset: 0; }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: linear-gradient(180deg, #102d3550, #08151bd9);
+      text-align: center;
+      transition: opacity .6s ease;
+    }
+
+    .screen.hidden { opacity: 0; pointer-events: none; }
+
+    .panel {
+      width: min(590px, 100%);
+      padding: 36px;
+      border: 1px solid #ffffff27;
+      border-radius: 20px;
+      background: #10252be8;
+      box-shadow: 0 24px 80px #06101480;
+      backdrop-filter: blur(12px);
+    }
+
+    .eyebrow {
+      color: #f3b65b;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .22em;
+      text-transform: uppercase;
+    }
+
+    h1 { margin: 8px 0 14px; font-size: clamp(38px, 9vw, 68px); line-height: .96; }
+    h2 { margin: 0 0 12px; font-size: 30px; }
+    p { color: #d3dedb; line-height: 1.65; }
+
+    button {
+      margin-top: 16px;
+      padding: 14px 22px;
+      border: 0;
+      border-radius: 10px;
+      background: #e7a74f;
+      color: #17252a;
+      font: inherit;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
+    button:hover { background: #f5c16e; transform: translateY(-1px); }
+
+    #hud { position: absolute; inset: 0; pointer-events: none; }
+    .hud-card {
+      position: absolute;
+      top: 20px;
+      padding: 14px 16px;
+      border: 1px solid #ffffff24;
+      border-radius: 12px;
+      background: #10252bd9;
+      backdrop-filter: blur(9px);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    #objective { left: 20px; width: min(330px, calc(100vw - 40px)); }
+    #status { right: 20px; min-width: 145px; text-align: right; }
+    #objective strong, #status strong { color: #f3b65b; }
+    #counter { margin-top: 4px; color: #b7c9c4; }
+
+    #interaction {
+      position: absolute;
+      bottom: 34px;
+      left: 50%;
+      max-width: min(540px, calc(100vw - 32px));
+      padding: 12px 17px;
+      border-radius: 10px;
+      background: #10252be8;
+      text-align: center;
+      transform: translateX(-50%);
+      opacity: 0;
+      transition: opacity .2s ease;
+    }
+    #interaction.visible { opacity: 1; }
+    #toast {
+      position: absolute;
+      top: 112px;
+      left: 50%;
+      padding: 10px 15px;
+      border-radius: 10px;
+      background: #10252be8;
+      transform: translateX(-50%);
+      opacity: 0;
+      transition: opacity .25s ease;
+    }
+    #toast.visible { opacity: 1; }
+    .key {
+      display: inline-block;
+      min-width: 23px;
+      padding: 1px 5px;
+      border: 1px solid #ffffff70;
+      border-radius: 5px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .hint { margin-top: 20px; color: #a9bbb7; font-size: 13px; }
+
+    #touch-controls { display: none; }
+
+    @media (pointer: coarse), (max-width: 760px) {
+      #touch-controls {
+        position: absolute;
+        right: 18px;
+        bottom: 18px;
+        left: 18px;
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        pointer-events: auto;
+        touch-action: none;
+      }
+      .touch-pad {
+        display: grid;
+        grid-template: "up up up" "left . right" "down down down" / 54px 54px 54px;
+        gap: 5px;
+      }
+      .touch-key {
+        width: 54px;
+        height: 54px;
+        margin: 0;
+        padding: 0;
+        border: 1px solid #ffffff62;
+        background: #10252bce;
+        color: #fff;
+        touch-action: none;
+        user-select: none;
+      }
+      .touch-key[data-key="w"] { grid-area: up; }
+      .touch-key[data-key="a"] { grid-area: left; }
+      .touch-key[data-key="d"] { grid-area: right; }
+      .touch-key[data-key="s"] { grid-area: down; }
+      #touch-action {
+        width: 76px;
+        height: 76px;
+        border-radius: 50%;
+        font-size: 12px;
+      }
+      #interaction { bottom: 170px; }
+    }
+
+    @media (max-width: 620px) {
+      .panel { padding: 25px 20px; }
+      .hud-card { top: 12px; padding: 10px 11px; font-size: 12px; }
+      #objective { left: 10px; width: 60vw; }
+      #status { right: 10px; min-width: 100px; }
+      #toast { top: 126px; }
+    }
+  </style>
+</head>
+<body>
+  <main id="game">
+    <div id="hud" hidden>
+      <div id="objective" class="hud-card">
+        <strong>MISSÃO</strong>
+        <div id="mission">Encontre os moradores da ilha.</div>
+        <div id="counter"></div>
+      </div>
+      <div id="status" class="hud-card">
+        <strong id="clock">14:00</strong><br>
+        <span id="weather">DIA</span><br>
+        <span id="health">Vida: ♥ ♥ ♥</span>
+      </div>
+      <div id="interaction"></div>
+      <div id="toast"></div>
+      <div id="touch-controls" aria-label="Controles para celular">
+        <div class="touch-pad">
+          <button class="touch-key" type="button" data-key="w" aria-label="Andar para frente">▲</button>
+          <button class="touch-key" type="button" data-key="a" aria-label="Andar para a esquerda">◀</button>
+          <button class="touch-key" type="button" data-key="d" aria-label="Andar para a direita">▶</button>
+          <button class="touch-key" type="button" data-key="s" aria-label="Andar para trás">▼</button>
+        </div>
+        <button id="touch-action" class="touch-key" type="button">E<br>INTERAGIR</button>
+      </div>
+    </div>
+
+    <section id="title" class="screen">
+      <div class="panel">
+        <div class="eyebrow">Uma aventura de sobrevivência</div>
+        <h1>ILHA<br>PERDIDA</h1>
+        <p>Uma tempestade derrubou seu avião numa ilha que não aparece nos mapas. Faça amizade com os moradores, sobreviva à criatura da noite e encontre um jeito de voltar para casa.</p>
+        <button id="start">COMEÇAR A AVENTURA</button>
+        <div class="hint"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> mover &nbsp;·&nbsp; <span class="key">E</span> interagir</div>
+      </div>
+    </section>
+
+    <section id="ending" class="screen hidden">
+      <div class="panel">
+        <div class="eyebrow">Fim da aventura</div>
+        <h2>De volta para casa</h2>
+        <p>Com a ajuda dos moradores, você consertou o avião e escapou da ilha. Mas, lá de cima, uma luz estranha ainda brilhava perto do vulcão...</p>
+        <button id="restart">JOGAR NOVAMENTE</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import * as THREE from "./vendor/three.module.js";
+
+    const root = document.querySelector("#game");
+    const renderer = new THREE.WebGLRenderer({ antialias: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.9));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = false;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    root.prepend(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#91c8d3");
+    scene.fog = new THREE.Fog("#91c8d3", 110, 340);
+    const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 900);
+    const ambient = new THREE.HemisphereLight("#d8f4ff", "#425637", 1.2);
+    scene.add(ambient);
+    const sun = new THREE.DirectionalLight("#fff0c8", 2.2);
+    sun.position.set(-80, 140, 70);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -190;
+    sun.shadow.camera.right = 190;
+    sun.shadow.camera.top = 190;
+    sun.shadow.camera.bottom = -190;
+    scene.add(sun);
+
+    const ocean = new THREE.Mesh(
+      new THREE.PlaneGeometry(2000, 2000),
+      new THREE.MeshStandardMaterial({ color: "#176b7a", roughness: 0.35, metalness: 0.12 })
+    );
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.y = -1.2;
+    ocean.receiveShadow = true;
+    scene.add(ocean);
+
+    const islandRadius = 160;
+    function heightAt(x, z) {
+      const r = Math.hypot(x, z);
+      const coast = Math.max(0, 1 - r / islandRadius);
+      const hills = Math.sin(x * 0.047) * 2.2 + Math.cos(z * 0.052) * 1.8 + Math.sin((x + z) * 0.031) * 2.4;
+      return r > islandRadius ? -8 : Math.max(0.65, 1.2 + coast * 5 + hills * coast);
+    }
+
+    const groundGeometry = new THREE.PlaneGeometry(360, 360, 100, 100);
+    groundGeometry.rotateX(-Math.PI / 2);
+    const positions = groundGeometry.attributes.position;
+    const colors = [];
+    const sand = new THREE.Color("#cfb879");
+    const grass = new THREE.Color("#59844c");
+    const deepGrass = new THREE.Color("#335e3c");
+    const rock = new THREE.Color("#777367");
+    const color = new THREE.Color();
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i);
+      const z = positions.getZ(i);
+      const y = heightAt(x, z);
+      positions.setY(i, y);
+      const r = Math.hypot(x, z);
+      if (r > islandRadius - 14) color.copy(sand);
+      else if (y > 8) color.copy(rock);
+      else color.copy(grass).lerp(deepGrass, Math.max(0, (Math.sin(x * .1) + Math.cos(z * .12)) * .2));
+      colors.push(color.r, color.g, color.b);
+    }
+    groundGeometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    groundGeometry.computeVertexNormals();
+    const ground = new THREE.Mesh(groundGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 }));
+    ground.receiveShadow = true;
+    ground.castShadow = true;
+    scene.add(ground);
+
+    function addVolcano() {
+      const group = new THREE.Group();
+      const cx = 42, cz = -42, baseY = heightAt(cx, cz);
+      group.position.set(cx, baseY, cz);
+      const rings = [
+        { radius: 34, y: 0 }, { radius: 24, y: 13 }, { radius: 17, y: 32 },
+        { radius: 12, y: 44 }, { radius: 8, y: 40 }
+      ];
+      const verts = [], indices = [], cols = [];
+      const shades = ["#544c3e", "#6a5944", "#76624a", "#51483c", "#493c34"].map(c => new THREE.Color(c));
+      const segments = 11;
+      rings.forEach((ring, ri) => {
+        for (let s = 0; s <= segments; s++) {
+          const a = s / segments * Math.PI * 2;
+          verts.push(Math.cos(a) * ring.radius, ring.y, Math.sin(a) * ring.radius);
+          const c = shades[ri];
+          cols.push(c.r, c.g, c.b);
+          if (ri < rings.length - 1 && s < segments) {
+            const n = ri * (segments + 1) + s;
+            const next = n + segments + 1;
+            indices.push(n, next, n + 1, n + 1, next, next + 1);
+          }
+        }
+      });
+      const meshGeometry = new THREE.BufferGeometry();
+      meshGeometry.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+      meshGeometry.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+      meshGeometry.setIndex(indices);
+      meshGeometry.computeVertexNormals();
+      const mountain = new THREE.Mesh(meshGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, side: THREE.DoubleSide }));
+      mountain.castShadow = true;
+      mountain.receiveShadow = true;
+      group.add(mountain);
+      const lava = new THREE.Mesh(
+        new THREE.CircleGeometry(8, 12),
+        new THREE.MeshBasicMaterial({ color: "#ff5b1b" })
+      );
+      lava.rotation.x = -Math.PI / 2;
+      lava.position.y = 40.3;
+      group.add(lava);
+      const glow = new THREE.PointLight("#ff4b14", 22, 85);
+      glow.position.set(0, 40, 0);
+      group.add(glow);
+      scene.add(group);
+    }
+    addVolcano();
+
+    let randomSeed = 32917;
+    function random() {
+      randomSeed = (randomSeed * 1664525 + 1013904223) >>> 0;
+      return randomSeed / 4294967296;
+    }
+    function makeForest() {
+      const treeCount = 180;
+      const trunk = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(.42, .65, 4, 5),
+        new THREE.MeshStandardMaterial({ color: "#72513a", roughness: 1 }),
+        treeCount
+      );
+      const crowns = [new THREE.InstancedMesh(
+        new THREE.ConeGeometry(3.2, 6, 6),
+        new THREE.MeshStandardMaterial({ color: "#2c663f", roughness: 1 }),
+        treeCount
+      ), new THREE.InstancedMesh(
+        new THREE.ConeGeometry(2.4, 5, 6),
+        new THREE.MeshStandardMaterial({ color: "#397849", roughness: 1 }),
+        treeCount
+      )];
+      const dummy = new THREE.Object3D();
+      let count = 0;
+      for (let i = 0; i < treeCount; i++) {
+        const angle = random() * Math.PI * 2;
+        const radius = 30 + random() * 112;
+        const x = Math.cos(angle) * radius;
+        const z = Math.sin(angle) * radius;
+        if (Math.hypot(x - 42, z + 42) < 34 || Math.hypot(x + 45, z - 50) < 22 || Math.hypot(x - 22, z - 45) < 18) continue;
+        const y = heightAt(x, z);
+        const scale = .7 + random() * .75;
+        dummy.position.set(x, y + 2 * scale, z);
+        dummy.scale.set(scale, scale, scale);
+        dummy.rotation.y = random() * Math.PI;
+        dummy.updateMatrix();
+        trunk.setMatrixAt(count, dummy.matrix);
+        for (let layer = 0; layer < crowns.length; layer++) {
+          dummy.position.set(x, y + (4.4 + layer * 2.5) * scale, z);
+          dummy.scale.set(scale, scale, scale);
+          dummy.updateMatrix();
+          crowns[layer].setMatrixAt(count, dummy.matrix);
+        }
+        count++;
+      }
+      trunk.count = count;
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      scene.add(trunk, ...crowns);
+      crowns.forEach(tree => { tree.count = count; tree.castShadow = true; });
+    }
+    makeForest();
+
+    function addHouse(x, z, tint = "#d1a96b") {
+      const house = new THREE.Group();
+      const y = heightAt(x, z);
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 7), new THREE.MeshStandardMaterial({ color: tint }));
+      walls.position.y = 2.5;
+      walls.castShadow = true;
+      walls.receiveShadow = true;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(6.7, 4, 4), new THREE.MeshStandardMaterial({ color: "#74483b" }));
+      roof.rotation.y = Math.PI / 4;
+      roof.position.y = 7;
+      roof.castShadow = true;
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.8, .15), new THREE.MeshStandardMaterial({ color: "#51382a" }));
+      door.position.set(0, 1.4, 3.58);
+      house.position.set(x, y, z);
+      house.add(walls, roof, door);
+      scene.add(house);
+    }
+    addHouse(18, 45);
+    addHouse(30, 52, "#cfbc8a");
+    addHouse(24, 35, "#b8a47a");
+
+    function makePerson(name, x, z, shirtColor, isMonster = false) {
+      const person = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(isMonster ? .9 : .65, isMonster ? 1.15 : .8, isMonster ? 3.6 : 2.4, 7),
+        new THREE.MeshStandardMaterial({ color: shirtColor, roughness: .8 })
+      );
+      body.position.y = isMonster ? 2 : 1.3;
+      body.castShadow = true;
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(isMonster ? .9 : .7, 8, 6),
+        new THREE.MeshStandardMaterial({ color: isMonster ? "#201a23" : "#c78b62", roughness: .9 })
+      );
+      head.position.y = isMonster ? 4.2 : 3.1;
+      head.castShadow = true;
+      person.add(body, head);
+      if (isMonster) {
+        const eyeMaterial = new THREE.MeshBasicMaterial({ color: "#ff2929" });
+        for (const side of [-.35, .35]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(.12, 6, 5), eyeMaterial);
+          eye.position.set(side, 4.32, .78);
+          person.add(eye);
+        }
+      }
+      person.position.set(x, heightAt(x, z), z);
+      person.userData = { name, x, z, isMonster };
+      return person;
+    }
+
+    const villagers = [
+      makePerson("Lina", 18, 40, "#5289a0"),
+      makePerson("Téo", 28, 42, "#c87845"),
+      makePerson("Mara", 33, 54, "#a76889"),
+      makePerson("Ivo", 14, 53, "#668d54")
+    ];
+    villagers.forEach(person => scene.add(person));
+
+    function makePlane() {
+      const plane = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(.8, 1.05, 7, 8), new THREE.MeshStandardMaterial({ color: "#d6dedb", metalness: .25, roughness: .55 }));
+      body.rotation.x = Math.PI / 2;
+      body.castShadow = true;
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(.8, 2.1, 8), new THREE.MeshStandardMaterial({ color: "#d6dedb", metalness: .2 }));
+      nose.rotation.x = -Math.PI / 2;
+      nose.position.z = -4.4;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(12, .28, 2.2), new THREE.MeshStandardMaterial({ color: "#b9c9c9", metalness: .2 }));
+      wing.castShadow = true;
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(4, .25, 1.2), new THREE.MeshStandardMaterial({ color: "#e5aa55" }));
+      tail.position.set(0, .8, 2.7);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(.3, 2, 1.1), new THREE.MeshStandardMaterial({ color: "#e5aa55" }));
+      fin.position.set(0, 1.2, 2.7);
+      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.82, 8, 6), new THREE.MeshStandardMaterial({ color: "#79c6d1", metalness: .2, roughness: .2 }));
+      cockpit.scale.set(.8, .6, 1.25);
+      cockpit.position.set(0, .7, -1.7);
+      plane.add(body, nose, wing, tail, fin, cockpit);
+      plane.traverse(item => { if (item.isMesh) item.castShadow = true; });
+      return plane;
+    }
+    const plane = makePlane();
+    scene.add(plane);
+
+    const player = makePerson("Você", -45, 50, "#e4a250");
+    player.visible = false;
+    scene.add(player);
+
+    const partData = [
+      { name: "Asa reserva", x: -88, z: 18 },
+      { name: "Hélice", x: 74, z: 44 },
+      { name: "Bateria", x: 96, z: -16 },
+      { name: "Kit de ferramentas", x: -24, z: -104 }
+    ];
+    const parts = partData.map((part, index) => {
+      const group = new THREE.Group();
+      const material = new THREE.MeshStandardMaterial({ color: ["#e6b94c", "#bdcbd0", "#6cc3b0", "#d57851"][index], metalness: .3, roughness: .45, emissive: "#15201d" });
+      const item = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 1.5), material);
+      item.position.y = .8;
+      item.castShadow = true;
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 7, 6), new THREE.MeshBasicMaterial({ color: "#f4c767", transparent: true, opacity: .35 }));
+      beacon.position.y = 4;
+      const light = new THREE.PointLight("#ffd878", 3, 10);
+      light.position.y = 1.5;
+      group.add(item, beacon, light);
+      group.position.set(part.x, heightAt(part.x, part.z), part.z);
+      group.userData = { type: "part", name: part.name, collected: false };
+      scene.add(group);
+      return group;
+    });
+
+    const monster = makePerson("A criatura", -120, -40, "#292331", true);
+    monster.visible = false;
+    scene.add(monster);
+
+    const starPositions = [];
+    for (let i = 0; i < 550; i++) starPositions.push((random() - .5) * 700, 100 + random() * 250, (random() - .5) * 700);
+    const starGeometry = new THREE.BufferGeometry();
+    starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPositions, 3));
+    const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: "#e7f2ff", size: 1.4, sizeAttenuation: false }));
+    stars.visible = false;
+    scene.add(stars);
+
+    const hud = document.querySelector("#hud");
+    const title = document.querySelector("#title");
+    const ending = document.querySelector("#ending");
+    const interaction = document.querySelector("#interaction");
+    const toast = document.querySelector("#toast");
+    const mission = document.querySelector("#mission");
+    const counter = document.querySelector("#counter");
+    const clockText = document.querySelector("#clock");
+    const weather = document.querySelector("#weather");
+    const healthText = document.querySelector("#health");
+    const keys = new Set();
+    const clock = new THREE.Clock();
+    const dayColor = new THREE.Color("#91c8d3");
+    const nightColor = new THREE.Color("#101a35");
+    const targetColor = new THREE.Color();
+    const cameraOffset = new THREE.Vector3(0, 13, 19);
+    let state = "title";
+    let crashTimer = 0;
+    let elapsed = 0;
+    let collected = 0;
+    let health = 3;
+    let damageCooldown = 0;
+    let toastTimer = 0;
+    let departureTimer = 0;
+    let lastNight = false;
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("visible");
+      toastTimer = 3;
+    }
+
+    function updateMission() {
+      counter.textContent = `Peças do avião: ${collected} / ${parts.length}`;
+      if (collected < parts.length) mission.textContent = "Explore a ilha e encontre as peças perdidas.";
+      else mission.textContent = "Volte ao avião e pressione E para partir.";
+    }
+    updateMission();
+
+    function startGame() {
+      title.classList.add("hidden");
+      hud.hidden = false;
+      state = "crash";
+      crashTimer = 0;
+      elapsed = 0;
+      plane.position.set(-12, 36, 76);
+      plane.rotation.set(0, -.2, -.15);
+      player.visible = false;
+      showToast("Segure firme! O avião vai cair!");
+    }
+
+    function finishGame() {
+      state = "ending";
+      ending.classList.remove("hidden");
+      hud.hidden = true;
+    }
+
+    function interactWith(target) {
+      if (!target) return;
+      if (target.userData.type === "part") {
+        target.userData.collected = true;
+        target.visible = false;
+        collected++;
+        updateMission();
+        showToast(`Encontrado: ${target.userData.name}`);
+        return;
+      }
+      if (target.userData.isMonster) {
+        showToast("A criatura está perto! Corra para as luzes da vila!");
+        return;
+      }
+      if (target.userData.name === "Avião") {
+        if (collected < parts.length) {
+          showToast(`Ainda faltam ${parts.length - collected} peças para consertar o avião.`);
+          return;
+        }
+        state = "departure";
+        departureTimer = 0;
+        showToast("O motor pegou! Prepare-se para decolar!");
+        return;
+      }
+      const conversations = {
+        Lina: "A mata esconde as peças do seu avião. E não fique lá fora depois que escurecer...",
+        "Téo": "Aquela coisa desce do vulcão quando a noite chega. Fique perto das nossas casas.",
+        Mara: "Encontrei marcas de metal perto da praia e no caminho da montanha.",
+        Ivo: collected === parts.length ? "Você conseguiu! O avião está pronto. Boa viagem, amigo!" : "Se encontrar as peças, traga tudo de volta ao avião."
+      };
+      showToast(conversations[target.userData.name] || "Os moradores desejam boa sorte.");
+    }
+
+    function nearestTarget() {
+      const px = player.position.x, pz = player.position.z;
+      let nearest = null, nearestDistance = 6.5;
+      const candidates = [...villagers, ...parts.filter(part => !part.userData.collected)];
+      const planeDistance = Math.hypot(px - plane.position.x, pz - plane.position.z);
+      if (planeDistance < 8) {
+        nearest = { userData: { type: "plane", name: "Avião" } };
+        nearestDistance = planeDistance;
+      }
+      for (const candidate of candidates) {
+        const distance = Math.hypot(px - candidate.position.x, pz - candidate.position.z);
+        if (distance < nearestDistance) {
+          nearest = candidate;
+          nearestDistance = distance;
+        }
+      }
+      if (monster.visible) {
+        const distance = Math.hypot(px - monster.position.x, pz - monster.position.z);
+        if (distance < 5 && distance < nearestDistance) nearest = monster;
+      }
+      return nearest;
+    }
+
+    function beginDeparture(delta) {
+      departureTimer += delta;
+      plane.position.y += delta * 12;
+      plane.position.z -= delta * 18;
+      plane.rotation.z = Math.sin(departureTimer * 2) * .04;
+      if (departureTimer > 5) finishGame();
+    }
+
+    function updateMonster(delta, isNight) {
+      if (isNight && !monster.visible) {
+        monster.visible = true;
+        showToast("A noite caiu. Algo saiu do vulcão...");
+      } else if (!isNight && monster.visible) {
+        monster.visible = false;
+        monster.position.set(-120, heightAt(-120, -40), -40);
+      }
+      if (!monster.visible || state !== "playing") return;
+      const dx = player.position.x - monster.position.x;
+      const dz = player.position.z - monster.position.z;
+      const distance = Math.hypot(dx, dz) || 1;
+      const speed = distance < 25 ? 8.5 : 4;
+      monster.position.x += dx / distance * speed * delta;
+      monster.position.z += dz / distance * speed * delta;
+      monster.position.y = heightAt(monster.position.x, monster.position.z);
+      monster.rotation.y = Math.atan2(dx, dz);
+      if (distance < 2.6 && damageCooldown <= 0) {
+        health--;
+        damageCooldown = 2.2;
+        healthText.textContent = `Vida: ${"♥ ".repeat(Math.max(0, health))}${"♡ ".repeat(3 - Math.max(0, health))}`;
+        showToast("A criatura te alcançou! Fuja!");
+        if (health <= 0) {
+          health = 3;
+          healthText.textContent = "Vida: ♥ ♥ ♥";
+          player.position.set(-45, heightAt(-45, 50), 50);
+          monster.position.set(-120, heightAt(-120, -40), -40);
+          showToast("Os moradores te encontraram e cuidaram de você.");
+        }
+      }
+    }
+
+    function update(delta) {
+      if (state === "title" || state === "ending") return;
+      elapsed += delta;
+      damageCooldown = Math.max(0, damageCooldown - delta);
+      toastTimer -= delta;
+      if (toastTimer <= 0) toast.classList.remove("visible");
+
+      if (state === "crash") {
+        crashTimer += delta;
+        const t = Math.min(1, crashTimer / 4.2);
+        plane.position.lerpVectors(new THREE.Vector3(-12, 36, 76), new THREE.Vector3(-45, heightAt(-45, 50) + 1.5, 50), t);
+        plane.rotation.set(t * .22, -.2 - t * .7, -.15 - t * 1.05);
+        camera.position.lerp(new THREE.Vector3(-18, 49 - t * 19, 105 - t * 28), .025);
+        camera.lookAt(plane.position);
+        if (crashTimer > 4.2) {
+          plane.position.set(-45, heightAt(-45, 50) + 1.5, 50);
+          plane.rotation.set(.16, -.9, -.9);
+          player.visible = true;
+          player.position.set(-40, heightAt(-40, 55), 55);
+          state = "playing";
+          showToast("Você sobreviveu. Procure os moradores na vila!");
+        }
+        return;
+      }
+
+      if (state === "departure") {
+        beginDeparture(delta);
+        camera.position.lerp(new THREE.Vector3(plane.position.x + 20, plane.position.y + 13, plane.position.z + 24), .018);
+        camera.lookAt(plane.position);
+        return;
+      }
+
+      const gameMinutes = Math.floor(elapsed * 8);
+      const totalMinutes = (14 * 60 + gameMinutes) % (24 * 60);
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      const isNight = hours >= 19 || hours < 6;
+      clockText.textContent = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+      weather.textContent = isNight ? "NOITE · PERIGO" : "DIA";
+      weather.style.color = isNight ? "#ff8e75" : "#b7c9c4";
+      targetColor.copy(isNight ? nightColor : dayColor);
+      scene.background.lerp(targetColor, .025);
+      scene.fog.color.lerp(targetColor, .025);
+      ambient.intensity += ((isNight ? .38 : 1.2) - ambient.intensity) * .025;
+      sun.intensity += ((isNight ? .22 : 2.2) - sun.intensity) * .025;
+      stars.visible = isNight;
+      if (isNight !== lastNight) {
+        lastNight = isNight;
+        if (isNight) showToast("Anoiteceu. A criatura está à solta!");
+      }
+
+      const forward = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+      const sideways = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+      const movement = new THREE.Vector2(sideways, forward);
+      if (movement.lengthSq() > 0) {
+        movement.normalize();
+        const speed = keys.has("shift") ? 12 : 7;
+        const nextX = THREE.MathUtils.clamp(player.position.x + movement.x * speed * delta, -islandRadius + 5, islandRadius - 5);
+        const nextZ = THREE.MathUtils.clamp(player.position.z - movement.y * speed * delta, -islandRadius + 5, islandRadius - 5);
+        if (Math.hypot(nextX, nextZ) < islandRadius - 3) {
+          player.position.x = nextX;
+          player.position.z = nextZ;
+        }
+        player.rotation.y = Math.atan2(movement.x, -movement.y);
+      }
+      player.position.y = heightAt(player.position.x, player.position.z);
+      updateMonster(delta, isNight);
+
+      const target = nearestTarget();
+      if (target) {
+        const label = target.userData.type === "part" ? `Pegar ${target.userData.name}` :
+          target.userData.name === "Avião" ? (collected === parts.length ? "Consertar e decolar" : "Verificar o avião") :
+          target.userData.isMonster ? "A criatura está perto!" : `Conversar com ${target.userData.name}`;
+        interaction.innerHTML = `${label} &nbsp; <span class="key">E</span>`;
+        interaction.classList.add("visible");
+      } else {
+        interaction.classList.remove("visible");
+      }
+
+      const desiredCamera = player.position.clone().add(cameraOffset);
+      camera.position.lerp(desiredCamera, .075);
+      camera.lookAt(player.position.x, player.position.y + 2, player.position.z - 2);
+      plane.position.y = heightAt(plane.position.x, plane.position.z) + 1.5;
+      parts.forEach((part, i) => {
+        if (!part.userData.collected) {
+          part.children[0].rotation.y += delta * (1.1 + i * .12);
+          part.children[0].position.y = .8 + Math.sin(elapsed * 2 + i) * .18;
+        }
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), .25);
+      update(delta);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    document.querySelector("#start").addEventListener("click", startGame);
+    document.querySelector("#restart").addEventListener("click", () => window.location.reload());
+    window.addEventListener("keydown", event => {
+      const key = event.key.toLowerCase();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+      keys.add(key);
+      if (key === "e" && state === "playing") interactWith(nearestTarget());
+    });
+    window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
+    window.addEventListener("blur", () => keys.clear());
+    document.querySelectorAll(".touch-key[data-key]").forEach(button => {
+      const key = button.dataset.key;
+      button.addEventListener("pointerdown", event => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        keys.add(key);
+      });
+      const releaseKey = () => keys.delete(key);
+      button.addEventListener("pointerup", releaseKey);
+      button.addEventListener("pointercancel", releaseKey);
+      button.addEventListener("lostpointercapture", releaseKey);
+    });
+    document.querySelector("#touch-action").addEventListener("pointerdown", event => {
+      event.preventDefault();
+      if (state === "playing") interactWith(nearestTarget());
+    });
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.9));
+    });
+  </script>
+</body>
+</html>
